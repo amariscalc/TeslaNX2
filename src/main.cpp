@@ -1,48 +1,58 @@
 #include <switch.h>
 #include <SDL2/SDL.h>
+#include <SDL2/SDL_ttf.h>
 #include <cmath>
 #include <cstdio>
-
-static void color(SDL_Renderer* r,int a,int b,int c){SDL_SetRenderDrawColor(r,a,b,c,255);}
-static void rect(SDL_Renderer* r,int x,int y,int w,int h){SDL_Rect q{x,y,w,h};SDL_RenderFillRect(r,&q);}
-static void digit(SDL_Renderer* r,int n,int x,int y,int s){
- static const unsigned masks[]={63,6,91,79,102,109,125,7,127,111};
- const int a[7][4]={{1,0,4,1},{5,1,1,4},{5,6,1,4},{1,10,4,1},{0,6,1,4},{0,1,1,4},{1,5,4,1}};
- for(int i=0;i<7;i++) if(masks[n]&(1u<<i)) rect(r,x+a[i][0]*s,y+a[i][1]*s,a[i][2]*s,a[i][3]*s);
+#include <algorithm>
+#include <string>
+struct Color{Uint8 r,g,b,a=255;};
+static constexpr Color white{239,246,249}, muted{133,151,162}, teal{79,222,202}, amber{235,181,81}, dark{30,44,52};
+static SDL_Renderer* r;
+static TTF_Font *small,*medium,*large,*hero;
+static void color(Color c){SDL_SetRenderDrawColor(r,c.r,c.g,c.b,c.a);}
+static void rect(int x,int y,int w,int h,Color c){color(c);SDL_Rect q{x,y,w,h};SDL_RenderFillRect(r,&q);}
+static void line(int x,int y,int xx,int yy,Color c){color(c);SDL_RenderDrawLine(r,x,y,xx,yy);}
+static void text(TTF_Font* f,const std::string& s,int x,int y,Color c,int align=0){
+ SDL_Surface* p=TTF_RenderUTF8_Blended(f,s.c_str(),SDL_Color{c.r,c.g,c.b,c.a});if(!p)return;
+ SDL_Texture* t=SDL_CreateTextureFromSurface(r,p);if(t){SDL_Rect q{x-(align==1?p->w/2:align==2?p->w:0),y,p->w,p->h};SDL_RenderCopy(r,t,nullptr,&q);SDL_DestroyTexture(t);}SDL_FreeSurface(p);
 }
-static void number(SDL_Renderer* r,int n,int x,int y,int s){
- char b[16]; std::snprintf(b,sizeof(b),"%d",n);
- for(int i=0;b[i];i++) digit(r,b[i]-'0',x+i*7*s,y,s);
+static void arc(int cx,int cy,int radius,double start,double end,int thickness,Color c){
+ color(c);for(int k=0;k<thickness;k++){int rr=radius-k;for(double a=start;a<end;a+=0.7){double b=std::min(a+0.7,end);double u=a*0.01745329252,v=b*0.01745329252;SDL_RenderDrawLine(r,cx+int(rr*cos(u)),cy+int(rr*sin(u)),cx+int(rr*cos(v)),cy+int(rr*sin(v)));}}
 }
+static void metric(const char* label,const char* value,int x,int y,int align=0,Color c=white){text(small,label,x,y,muted,align);text(large,value,x,y+38,c,align);}
 int main(){
- if(SDL_Init(SDL_INIT_VIDEO)!=0) return 1;
- SDL_Window* w=SDL_CreateWindow("TeslaNX2 - SIMULATION",0,0,1920,1080,SDL_WINDOW_FULLSCREEN);
- if(!w){SDL_Quit();return 2;}
- SDL_Renderer* r=SDL_CreateRenderer(w,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
- if(!r) r=SDL_CreateRenderer(w,-1,SDL_RENDERER_SOFTWARE);
- if(!r){SDL_DestroyWindow(w);SDL_Quit();return 3;}
+ if(R_FAILED(romfsInit()))return 1;
+ if(SDL_Init(SDL_INIT_VIDEO)!=0){romfsExit();return 2;}
+ if(TTF_Init()!=0){SDL_Quit();romfsExit();return 3;}
+ SDL_Window* w=SDL_CreateWindow("TeslaNX2",0,0,1920,1080,SDL_WINDOW_FULLSCREEN);
+ if(w){r=SDL_CreateRenderer(w,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);if(!r)r=SDL_CreateRenderer(w,-1,SDL_RENDERER_SOFTWARE);}
+ const char* font="romfs:/fonts/dashboard.ttf";
+ small=TTF_OpenFont(font,25);medium=TTF_OpenFont(font,40);large=TTF_OpenFont(font,64);hero=TTF_OpenFont(font,260);
+ if(r&&small&&medium&&large&&hero){
  SDL_RenderSetLogicalSize(r,1920,1080);
- padConfigureInput(1,HidNpadStyleSet_NpadStandard);
- PadState pad;padInitializeDefault(&pad);
- int speed=0; bool run=true;
- while(run && appletMainLoop()){
-  SDL_Event e;while(SDL_PollEvent(&e)) if(e.type==SDL_QUIT)run=false;
-  padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
-  if(buttons&HidNpadButton_Plus)break;
-  if(buttons&HidNpadButton_Up) speed= speed<195?speed+5:200;
-  if(buttons&HidNpadButton_Down) speed= speed>5?speed-5:0;
-  color(r,8,12,18);SDL_RenderClear(r);
-  for(int i=0;i<=100;i++){
-   double a=(140.0+i*2.6)*3.141592653589793/180.0;
-   if(i<=speed/2)color(r,80,220,180);else color(r,45,55,67);
-   SDL_RenderDrawLine(r,960+int(340*cos(a)),500+int(340*sin(a)),960+int(365*cos(a)),500+int(365*sin(a)));
-  }
-  color(r,235,240,245);number(r,speed,960-(speed>=100?3:speed>=10?2:1)*105,365,30);
-  color(r,65,200,160);rect(r,100,900,390,24);color(r,40,50,60);rect(r,490,900,110,24);
-  color(r,235,240,245);number(r,78,100,740,12);number(r,342,1450,740,12);
-  // Amber striped banner permanently identifies demo mode visually.
-  color(r,200,145,35);for(int i=0;i<1920;i+=48)rect(r,i,0,24,16);
-  SDL_RenderPresent(r);
+ padConfigureInput(1,HidNpadStyleSet_NpadStandard);PadState pad;padInitializeDefault(&pad);
+ int target=0;double speed=0;bool running=true;
+ while(running&&appletMainLoop()){
+ SDL_Event e;while(SDL_PollEvent(&e))if(e.type==SDL_QUIT)running=false;
+ padUpdate(&pad);auto b=padGetButtonsDown(&pad);if(b&HidNpadButton_Plus)break;
+ if(b&HidNpadButton_Up)target=std::min(200,target+5);
+ if(b&HidNpadButton_Down)target=std::max(0,target-5);
+ speed+=(target-speed)*0.12;
+ color({5,8,12});SDL_RenderClear(r);
+ text(medium,"TESLA NX2",65,48,white);text(small,"PERFORMANCE",960,60,muted,1);text(small,"SIMULATION - NOT LIVE",1855,60,amber,2);
+ for(int i=0;i<4;i++)text(medium,std::string(1,"PRND"[i]),870+i*60,130,i==(target?3:0)?teal:muted,1);
+ arc(960,510,365,145,395,17,dark);arc(960,510,365,145,145+250*speed/200,17,teal);
+ for(int i=0;i<=60;i++){double a=(145+i*250.0/60)*0.01745329252;int q=i%5==0?325:340;line(960+int(q*cos(a)),510+int(q*sin(a)),960+int(348*cos(a)),510+int(348*sin(a)),i<=speed*0.3?teal:dark);}
+ text(hero,std::to_string(int(speed+0.5)),960,300,white,1);text(medium,"km/h",960,605,muted,1);
+ metric("MOTOR POWER",target?"24 kW":"0 kW",65,290);metric("EFFICIENCY","148 Wh/km",65,505);
+ metric("SPEED LIMIT","--",1855,290,2);metric("OUTSIDE","21 C",1855,505,2);
+ text(small,"REGEN",640,735,teal);text(small,"POWER",1280,735,muted,2);rect(640,780,640,8,dark);rect(960,780,int(speed*1.6),8,white);rect(958,769,4,30,muted);
+ line(65,850,1855,850,dark);
+ metric("BATTERY","78%",65,875,0,teal);metric("ESTIMATED RANGE","342 km",960,875,1);metric("TRIP DISTANCE","42.8 km",1855,875,2);
+ text(small,"D-PAD: SPEED     + EXIT",960,1030,muted,1);
+ SDL_RenderPresent(r);SDL_Delay(8);
  }
- SDL_DestroyRenderer(r);SDL_DestroyWindow(w);SDL_Quit();return 0;
+ }
+ for(auto f:{small,medium,large,hero})if(f)TTF_CloseFont(f);
+ if(r)SDL_DestroyRenderer(r);if(w)SDL_DestroyWindow(w);TTF_Quit();SDL_Quit();romfsExit();return 0;
 }
