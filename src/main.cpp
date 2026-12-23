@@ -1,5 +1,6 @@
 #include <switch.h>
 #include <switch/services/btmu.h>
+#include "ble_test.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <cmath>
@@ -33,25 +34,51 @@ int main(){
  SDL_RenderSetLogicalSize(r,1920,1080);
  padConfigureInput(1,HidNpadStyleSet_NpadStandard);PadState pad;padInitializeDefault(&pad);
  int target=0;double speed=0;bool running=true;
- bool diagnostic=false, initialized=false, scanning=false; Uint32 started=0,last=0; unsigned reports=0, signals=0; Event scanEvent{}; bool eventOpen=false; u16 filter=1; std::string status="Press A to start BLE test";
- auto stop=[&](){if(scanning){btmuStopBleScanForGeneral();scanning=false;}if(eventOpen){eventClose(&scanEvent);eventOpen=false;}if(initialized){btmuExit();initialized=false;}};
+ bool diagnostic=false;
+ BleTest test;
  while(running&&appletMainLoop()){
  SDL_Event e;while(SDL_PollEvent(&e))if(e.type==SDL_QUIT)running=false;
  padUpdate(&pad);auto b=padGetButtonsDown(&pad);if(b&HidNpadButton_Plus)break;
- if(b&HidNpadButton_X){stop();diagnostic=!diagnostic;status="Press A to start BLE test";}
- if(diagnostic){
- if((b&HidNpadButton_Y)&&!initialized){filter=filter==1?0xFFFF:1;status=filter==1?"Filter 0001 selected":"Filter FFFF selected";}
- if((b&HidNpadButton_A)&&!initialized){
- Result rc=btmuInitialize();char msg[96];std::snprintf(msg,sizeof(msg),"btmuInitialize: 0x%08X",(unsigned)rc);status=msg;
- if(R_SUCCEEDED(rc)){initialized=true;BtdrvBleAdvertisePacketParameter param{};rc=btmuAcquireBleScanEvent(&scanEvent);eventOpen=R_SUCCEEDED(rc);
- if(eventOpen)rc=btmuGetBleScanFilterParameter(filter,&param);
- if(R_SUCCEEDED(rc)){rc=btmuStartBleScanForGeneral(param);scanning=R_SUCCEEDED(rc);started=SDL_GetTicks();last=0;reports=0;signals=0;}
- std::snprintf(msg,sizeof(msg),"BLE scan setup: 0x%08X",(unsigned)rc);status=msg;if(!scanning)stop();}
+ if(!running) break;
+ if(b&HidNpadButton_X){
+     test.stop();
+     diagnostic=!diagnostic;
+     continue;
  }
- if(scanning&&eventOpen&&R_SUCCEEDED(eventWait(&scanEvent,0)))signals++;
- if(scanning&&SDL_GetTicks()-last>=1000){last=SDL_GetTicks();BtdrvBleScanResult results[10]{};u8 count=0;Result rc=btmuGetBleScanResultsForGeneral(results,10,&count);if(R_SUCCEEDED(rc))reports+=count;char msg[96];std::snprintf(msg,sizeof(msg),"Scan: 0x%08X | reports: %u | events: %u",(unsigned)rc,reports,signals);status=msg;if(R_FAILED(rc)||last-started>=30000)stop();}
- if(b&HidNpadButton_B){stop();status="Stopped";}
- color({5,8,12});SDL_RenderClear(r);text(large,"BLUETOOTH DIAGNOSTICS",960,120,white,1);text(medium,status,960,450,teal,1);text(small,filter==1?"FILTER 0001 | 30 SEC":"FILTER FFFF | 30 SEC",960,550,muted,1);text(small,"A START | B STOP | Y FILTER | X DASHBOARD | + EXIT",960,900,muted,1);SDL_RenderPresent(r);SDL_Delay(16);continue;
+ if(diagnostic){
+     if(b&HidNpadButton_B) test.stop();
+     else if(!test.opened){
+         if(b&HidNpadButton_Y) test.mode=(test.mode+1)%4;
+         else if(b&HidNpadButton_A) test.start(SDL_GetTicks());
+     }
+     test.tick(SDL_GetTicks());
+     color({5,8,12});
+     SDL_RenderClear(r);
+     text(large,"BLE DISCOVERY   /   0.0.5",960,60,white,1);
+     text(small,"30 SECOND TEST    /    NO PAIRING    /    ROWS MAY REPEAT",960,175,muted,1);
+     text(small,"FILTER",150,270,muted);
+     text(small,"STATE",670,270,muted);
+     text(small,"READS",1320,270,muted);
+     text(small,"EVENTS",1510,270,muted);
+     text(small,"ROWS",1700,270,muted);
+     for(unsigned i=0;i<4;i++){
+         const auto& t=test.trials[i];
+         int y=330+92*i;
+         if(i==test.mode) rect(110,y-14,1700,80,dark);
+         auto ink=i==test.mode?teal:white;
+         text(medium,BleTest::labels[i],150,y,ink);
+         text(small,t.status,670,y+9,ink);
+         text(medium,std::to_string(t.reads),1320,y,ink);
+         text(medium,std::to_string(t.events),1510,y,ink);
+         text(medium,std::to_string(t.rows),1700,y,ink);
+     }
+     const auto& t=test.trials[test.mode];
+     text(small,std::to_string(t.elapsed/1000)+" s    /    READ "+t.lastRead+"    /    STOP "+t.stopCode,960,735,white,1);
+     text(small,test.logged?"SD   /switch/TeslaNX2/ble.log":"SD log inactive",960,810,test.logged?muted:amber,1);
+     text(small,"A START    B STOP    Y FILTER WHEN IDLE    X DASHBOARD    + EXIT",960,955,muted,1);
+     SDL_RenderPresent(r);
+     SDL_Delay(16);
+     continue;
  }
  if(b&HidNpadButton_Up)target=std::min(200,target+5);
  if(b&HidNpadButton_Down)target=std::max(0,target-5);
@@ -70,7 +97,7 @@ int main(){
  text(small,"D-PAD: SPEED     X BLE TEST     + EXIT",960,1030,muted,1);
  SDL_RenderPresent(r);SDL_Delay(8);
  }
- stop();
+ test.stop();
  }
  for(auto f:{small,medium,large,hero})if(f)TTF_CloseFont(f);
  if(r)SDL_DestroyRenderer(r);if(w)SDL_DestroyWindow(w);TTF_Quit();SDL_Quit();romfsExit();return 0;

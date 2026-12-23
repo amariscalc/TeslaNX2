@@ -3,12 +3,12 @@
 **A native digital instrument cluster for Tesla vehicles on Nintendo Switch 2.**
 
 [![Status](https://img.shields.io/badge/status-experimental-orange)](https://github.com/amariscalc/TeslaNX2)
-[![Version](https://img.shields.io/badge/version-0.0.2--alpha-21b8aa)](https://github.com/amariscalc/TeslaNX2)
+[![Version](https://img.shields.io/badge/version-0.0.5--alpha-21b8aa)](https://github.com/amariscalc/TeslaNX2)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 TeslaNX2 aims to turn Nintendo Switch 2 into an auxiliary, driver-focused instrument display for Tesla vehicles, with a premium dashboard, native rendering and eventually local, authenticated vehicle telemetry.
 
-> **Early development:** The dashboard currently displays simulated data. Bluetooth connectivity and live vehicle telemetry are not implemented. Do not use this prototype while driving.
+> **Early development:** The dashboard currently displays simulated data. Manual BLE discovery is experimental. There is no pairing or live telemetry. Do not use this prototype while driving.
 
 ## Performance dashboard
 
@@ -17,7 +17,7 @@ Designed for the Switch 2's 16:9 display, with a dark background, high-contrast 
 | Feature | Status |
 | --- | --- |
 | Native NRO and SDL2 rendering | Initial prototype tested on hardware |
-| Performance theme and modern typography | Implemented; hardware validation pending |
+| Performance theme and modern typography | Visually checked on hardware |
 | Animated simulated speed | Implemented |
 | PRND, battery, range, power and trip indicators | Simulated |
 | Pure and Cyber themes | Planned |
@@ -72,7 +72,20 @@ Copy the generated `dist/switch/TeslaNX2/` directory into the `switch/` director
 | --- | --- |
 | D-pad Up | Increase simulated speed |
 | D-pad Down | Decrease simulated speed |
+| X | Toggle BLE diagnostics |
+| Y | Cycle filters while idle |
+| A / B | Start a 30-second test / cancel |
 | + | Exit |
+
+### Compare BLE filters
+
+With the car parked, press X and A. Wait for Complete, then use Y and A for each remaining row. Switching screens cancels the active scan. Each run replaces only the selected row.
+
+The two Smart Device trials pass the experimental 16-bit value 1122 in opposite byte orders. The two General trials use system filter IDs 0001 and FFFF. Neither general filter is known to be unrestricted. The [Tesla SDK](https://github.com/teslamotors/vehicle-command/blob/main/pkg/connector/ble/ble.go) matches an advertised local name before discovering the vehicle service. A filter hit alone cannot identify a car.
+
+Reads count requests, events count signals and rows sum returned entries including repeats. Zero rows can mean filtering. The SDK leaves name and RSSI undocumented. The append-only log at `sdmc:/switch/TeslaNX2/ble.log` records stages, codes and totals without device identifiers. A stop result is independent of the preceding read result.
+
+Run the host tests with `g++ -std=c++20 tests/ble_test.cpp -o /tmp/teslanx2-test && /tmp/teslanx2-test`. These use simulated services.
 
 ## Project layout
 
@@ -91,7 +104,8 @@ TeslaNX2/
 - [x] Performance dashboard implementation
 - [ ] Validate updated graphics and exit behavior on hardware
 - [ ] Add Pure and Cyber themes
-- [ ] Isolate and test BLE discovery
+- [x] Add manual BLE diagnostics and host tests
+- [ ] Validate Smart Device scanning on hardware
 - [ ] Implement authorized read-only vehicle pairing
 - [ ] Validate speed, gear, battery and power availability and latency
 - [ ] Implement explicit disconnected and stale-data states

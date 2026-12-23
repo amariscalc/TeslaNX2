@@ -41,7 +41,7 @@ include $(DEVKITPRO)/libounce/switch2_rules
 TARGET		:=	TeslaNX2
 APP_TITLE := TeslaNX2
 APP_AUTHOR := Alberto Antonio Mariscal Casado
-APP_VERSION := 0.0.2
+APP_VERSION := 0.0.5
 ICON := icon.jpg
 BUILD		:=	build
 SOURCES		:= src
