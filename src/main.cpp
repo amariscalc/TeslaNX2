@@ -33,22 +33,25 @@ int main(){
  SDL_RenderSetLogicalSize(r,1920,1080);
  padConfigureInput(1,HidNpadStyleSet_NpadStandard);PadState pad;padInitializeDefault(&pad);
  int target=0;double speed=0;bool running=true;
- bool diagnostic=false, initialized=false, scanning=false; Uint32 started=0,last=0; unsigned reports=0; std::string status="Press A to start BLE test";
- auto stop=[&](){if(scanning){btmuStopBleScanForGeneral();scanning=false;}if(initialized){btmuExit();initialized=false;}};
+ bool diagnostic=false, initialized=false, scanning=false; Uint32 started=0,last=0; unsigned reports=0, signals=0; Event scanEvent{}; bool eventOpen=false; u16 filter=1; std::string status="Press A to start BLE test";
+ auto stop=[&](){if(scanning){btmuStopBleScanForGeneral();scanning=false;}if(eventOpen){eventClose(&scanEvent);eventOpen=false;}if(initialized){btmuExit();initialized=false;}};
  while(running&&appletMainLoop()){
  SDL_Event e;while(SDL_PollEvent(&e))if(e.type==SDL_QUIT)running=false;
  padUpdate(&pad);auto b=padGetButtonsDown(&pad);if(b&HidNpadButton_Plus)break;
  if(b&HidNpadButton_X){stop();diagnostic=!diagnostic;status="Press A to start BLE test";}
  if(diagnostic){
+ if((b&HidNpadButton_Y)&&!initialized){filter=filter==1?0xFFFF:1;status=filter==1?"Filter 0001 selected":"Filter FFFF selected";}
  if((b&HidNpadButton_A)&&!initialized){
  Result rc=btmuInitialize();char msg[96];std::snprintf(msg,sizeof(msg),"btmuInitialize: 0x%08X",(unsigned)rc);status=msg;
- if(R_SUCCEEDED(rc)){initialized=true;BtdrvBleAdvertisePacketParameter param{};rc=btmuGetBleScanFilterParameter(1,&param);
- if(R_SUCCEEDED(rc)){rc=btmuStartBleScanForGeneral(param);scanning=R_SUCCEEDED(rc);started=SDL_GetTicks();last=0;reports=0;}
+ if(R_SUCCEEDED(rc)){initialized=true;BtdrvBleAdvertisePacketParameter param{};rc=btmuAcquireBleScanEvent(&scanEvent);eventOpen=R_SUCCEEDED(rc);
+ if(eventOpen)rc=btmuGetBleScanFilterParameter(filter,&param);
+ if(R_SUCCEEDED(rc)){rc=btmuStartBleScanForGeneral(param);scanning=R_SUCCEEDED(rc);started=SDL_GetTicks();last=0;reports=0;signals=0;}
  std::snprintf(msg,sizeof(msg),"BLE scan setup: 0x%08X",(unsigned)rc);status=msg;if(!scanning)stop();}
  }
- if(scanning&&SDL_GetTicks()-last>=1000){last=SDL_GetTicks();BtdrvBleScanResult results[10]{};u8 count=0;Result rc=btmuGetBleScanResultsForGeneral(results,10,&count);if(R_SUCCEEDED(rc))reports+=count;char msg[96];std::snprintf(msg,sizeof(msg),"Scan result: 0x%08X | reports: %u",(unsigned)rc,reports);status=msg;if(R_FAILED(rc)||last-started>=10000)stop();}
+ if(scanning&&eventOpen&&R_SUCCEEDED(eventWait(&scanEvent,0)))signals++;
+ if(scanning&&SDL_GetTicks()-last>=1000){last=SDL_GetTicks();BtdrvBleScanResult results[10]{};u8 count=0;Result rc=btmuGetBleScanResultsForGeneral(results,10,&count);if(R_SUCCEEDED(rc))reports+=count;char msg[96];std::snprintf(msg,sizeof(msg),"Scan: 0x%08X | reports: %u | events: %u",(unsigned)rc,reports,signals);status=msg;if(R_FAILED(rc)||last-started>=30000)stop();}
  if(b&HidNpadButton_B){stop();status="Stopped";}
- color({5,8,12});SDL_RenderClear(r);text(large,"BLUETOOTH DIAGNOSTICS",960,120,white,1);text(medium,status,960,450,teal,1);text(small,"A START | B STOP | X DASHBOARD | + EXIT",960,900,muted,1);SDL_RenderPresent(r);SDL_Delay(16);continue;
+ color({5,8,12});SDL_RenderClear(r);text(large,"BLUETOOTH DIAGNOSTICS",960,120,white,1);text(medium,status,960,450,teal,1);text(small,filter==1?"FILTER 0001 | 30 SEC":"FILTER FFFF | 30 SEC",960,550,muted,1);text(small,"A START | B STOP | Y FILTER | X DASHBOARD | + EXIT",960,900,muted,1);SDL_RenderPresent(r);SDL_Delay(16);continue;
  }
  if(b&HidNpadButton_Up)target=std::min(200,target+5);
  if(b&HidNpadButton_Down)target=std::max(0,target-5);
