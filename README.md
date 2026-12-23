@@ -2,9 +2,9 @@
 
 Native experimental Tesla digital instrument panel for Nintendo Switch 2.
 
-## Status — 0.0.1-alpha
+## Status — 0.0.2-alpha
 
-Graphics-only prototype using SDL2 and libounce. All displayed values are simulated. No vehicle connection or Bluetooth initialization is implemented yet. Do not use this prototype while driving.
+Performance-themed graphics-only prototype using SDL2 and libounce. All displayed values are simulated. No vehicle connection or Bluetooth initialization is implemented yet. Do not use this prototype while driving.
 
 ## Build
 
