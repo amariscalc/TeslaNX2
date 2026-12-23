@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdio>
+#include <cstring>
+#include <cstddef>
 #include <string>
 #include <sys/stat.h>
 
@@ -10,6 +12,7 @@ struct BleTest {
     };
     struct Trial {
         unsigned events{}, rows{}, reads{}, elapsed{};
+        unsigned testMatches{}, testLastSeen{};
         std::string status = "Not run";
         std::string lastRead = "--", stopCode = "--";
     } trials[4];
@@ -78,6 +81,19 @@ struct BleTest {
         started = last = now;
         t.status = "Scanning";
     }
+    // libounce does not document the payload layout. Look only for the exact
+    // complete-local-name AD marker of our deliberately configured test advertiser.
+    // This is a byte-pattern observation, not a decoded address or device identity.
+    static bool hasTestMarker(const BtdrvBleScanResult& item) {
+        static constexpr char name[] = "TeslaNX2-Test";
+        const auto* bytes = reinterpret_cast<const unsigned char*>(&item);
+        constexpr std::size_t n = sizeof(name) - 1;
+        for (std::size_t i = 0; i + 2 + n <= sizeof(item); ++i) {
+            if (bytes[i] == n + 1 && bytes[i + 1] == 0x09 &&
+                std::memcmp(bytes + i + 2, name, n) == 0) return true;
+        }
+        return false;
+    }
     void tick(unsigned now) {
         if (!scanning) return;
         auto& t = trials[mode];
@@ -100,8 +116,21 @@ struct BleTest {
                              : btmuGetBleScanResultsForSmartDevice(items, 10, &count);
         ++t.reads;
         t.lastRead = hex(rc);
-        if (R_SUCCEEDED(rc)) t.rows += count;
-        log("read", t.lastRead);
+        if (R_SUCCEEDED(rc)) {
+            t.rows += count;
+            // Keep the proven scan path intact. Only examine returned, bounded
+            // entries for our lab marker in the working test filter.
+            if (mode == 2) {
+                for (unsigned i = 0; i < count && i < 10; ++i) {
+                    if (hasTestMarker(items[i])) {
+                        ++t.testMatches;
+                        t.testLastSeen = t.elapsed;
+                    }
+                }
+            }
+        }
+        log("read", t.lastRead + " | test_matches=" + std::to_string(t.testMatches) +
+            " test_last_ms=" + std::to_string(t.testLastSeen));
         if (R_FAILED(rc)) stop("Read failed");
         else if (done) stop("Complete");
     }

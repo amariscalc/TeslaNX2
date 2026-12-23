@@ -3,7 +3,7 @@
 **A native digital instrument cluster for Tesla vehicles on Nintendo Switch 2.**
 
 [![Status](https://img.shields.io/badge/status-experimental-orange)](https://github.com/amariscalc/TeslaNX2)
-[![Version](https://img.shields.io/badge/version-0.0.5--alpha-21b8aa)](https://github.com/amariscalc/TeslaNX2)
+[![Version](https://img.shields.io/badge/version-0.0.6--alpha-21b8aa)](https://github.com/amariscalc/TeslaNX2)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 TeslaNX2 aims to turn Nintendo Switch 2 into an auxiliary, driver-focused instrument display for Tesla vehicles, with a premium dashboard, native rendering and eventually local, authenticated vehicle telemetry.
@@ -83,7 +83,13 @@ With the car parked, press X and A. Wait for Complete, then use Y and A for each
 
 The two Smart Device trials pass the experimental 16-bit value 1122 in opposite byte orders. The two General trials use system filter IDs 0001 and FFFF. Neither general filter is known to be unrestricted. The [Tesla SDK](https://github.com/teslamotors/vehicle-command/blob/main/pkg/connector/ble/ble.go) matches an advertised local name before discovering the vehicle service. A filter hit alone cannot identify a car.
 
-Reads count requests, events count signals and rows sum returned entries including repeats. Zero rows can mean filtering. The SDK leaves name and RSSI undocumented. The append-only log at `sdmc:/switch/TeslaNX2/ble.log` records stages, codes and totals without device identifiers. A stop result is independent of the preceding read result.
+Reads count requests, events count signals and rows sum returned entries including repeats. Zero rows can mean filtering. The SDK leaves the result layout, address and RSSI undocumented. The append-only log at `sdmc:/switch/TeslaNX2/ble.log` records stages, codes and totals without device identifiers.
+
+### 0.0.6: nRF Connect lab advertiser
+
+Configure your own nRF Connect advertiser with the complete local name `TeslaNX2-Test` and test service UUID `0x1122`. Select **Smart 1122 (22 11)** and start the scan. The new panel shows the number of exact complete-name byte-pattern hits and the last hit time in milliseconds. Toggle your advertiser off and on to compare results. The scan filters, timing and service lifecycle are unchanged.
+
+The SDK's opaque result structure may omit or transform the advertising payload. A received row without the exact name marker is therefore not a failure of scanning. A marker hit is not authenticated device identification, and repeated hits are not distinct devices. No raw device addresses, RSSI, arbitrary payload dumps, pairing, connections or commands are added. The log adds `test_matches` and `test_last_ms` per read. Hardware validation of this panel is pending. A stop result is independent of the preceding read result.
 
 Run the host tests with `g++ -std=c++20 tests/ble_test.cpp -o /tmp/teslanx2-test && /tmp/teslanx2-test`. These use simulated services.
 

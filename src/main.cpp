@@ -54,7 +54,7 @@ int main(){
      test.tick(SDL_GetTicks());
      color({5,8,12});
      SDL_RenderClear(r);
-     text(large,"BLE DISCOVERY   /   0.0.5",960,60,white,1);
+     text(large,"BLE DISCOVERY   /   0.0.6",960,60,white,1);
      text(small,"30 SECOND TEST    /    NO PAIRING    /    ROWS MAY REPEAT",960,175,muted,1);
      text(small,"FILTER",150,270,muted);
      text(small,"STATE",670,270,muted);
@@ -73,9 +73,15 @@ int main(){
          text(medium,std::to_string(t.rows),1700,y,ink);
      }
      const auto& t=test.trials[test.mode];
-     text(small,std::to_string(t.elapsed/1000)+" s    /    READ "+t.lastRead+"    /    STOP "+t.stopCode,960,735,white,1);
-     text(small,test.logged?"SD   /switch/TeslaNX2/ble.log":"SD log inactive",960,810,test.logged?muted:amber,1);
-     text(small,"A START    B STOP    Y FILTER WHEN IDLE    X DASHBOARD    + EXIT",960,955,muted,1);
+     text(small,std::to_string(t.elapsed/1000)+" s    /    READ "+t.lastRead+"    /    STOP "+t.stopCode,960,710,white,1);
+     const auto& lab=test.trials[2];
+     text(small,"TEST ADVERTISER  /  TeslaNX2-Test  /  UUID FILTER 1122",960,770,muted,1);
+     std::string labStatus = lab.testMatches
+         ? "Name marker hits: "+std::to_string(lab.testMatches)+"   /   Last: "+std::to_string(lab.testLastSeen)+" ms"
+         : lab.rows ? "Rows received; exact test name marker not exposed" : "No test rows yet";
+     text(medium,labStatus,960,810,lab.testMatches?teal:amber,1);
+     text(small,test.logged?"SD   /switch/TeslaNX2/ble.log":"SD log inactive",960,900,test.logged?muted:amber,1);
+     text(small,"A START    B STOP    Y FILTER WHEN IDLE    X DASHBOARD    + EXIT",960,1000,muted,1);
      SDL_RenderPresent(r);
      SDL_Delay(16);
      continue;

@@ -1,8 +1,9 @@
 #include <cassert>
+#include <cstring>
 using Result=unsigned;
 using u8=unsigned char;
 struct Event {};
-struct BtdrvBleScanResult {};
+struct BtdrvBleScanResult { unsigned char bytes[64]{}; };
 struct BtdrvBleAdvertisePacketParameter {};
 struct BtdrvGattAttributeUuid { unsigned size; u8 uuid[16]; };
 #define R_FAILED(x) ((x)!=0)
@@ -26,7 +27,14 @@ Result btmuStartBleScanForSmartDevice(const BtdrvGattAttributeUuid* id){
 Result btmuStopBleScanForGeneral(){assert(mode<2);--runs;return 0;}
 Result btmuStopBleScanForSmartDevice(){assert(mode>=2);--runs;return 0;}
 Result btmuGetBleScanResultsForGeneral(BtdrvBleScanResult*,u8,u8* n){assert(mode<2);*n=1;return 0;}
-Result btmuGetBleScanResultsForSmartDevice(BtdrvBleScanResult*,u8,u8* n){assert(mode>=2);*n=2;return fail==5?5:0;}
+Result btmuGetBleScanResultsForSmartDevice(BtdrvBleScanResult* rows,u8,u8* n){
+    assert(mode>=2);*n=2;
+    const unsigned char marker[]={14,9,'T','e','s','l','a','N','X','2','-','T','e','s','t'};
+    std::memcpy(rows[0].bytes+49,marker,sizeof marker);
+    std::memcpy(rows[1].bytes,marker,sizeof marker);
+    rows[1].bytes[1]=8; // Not a complete name AD field.
+    return fail==5?5:0;
+}
 #include "../src/ble_test.hpp"
 
 int main(){
@@ -38,6 +46,8 @@ int main(){
         for(unsigned i=0;i<=30000;i+=100)scan.tick(base+i);
         auto& t=scan.trials[mode];
         assert(t.reads==30 && t.rows==(mode<2?30u:60u) && t.status=="Complete");
+        assert(t.testMatches==(mode==2?30u:0u));
+        assert(t.testLastSeen==(mode==2?30000u:0u));
         assert(!sessions && !events && !runs);
     }
     mode=3;
