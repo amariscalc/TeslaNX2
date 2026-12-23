@@ -1,4 +1,5 @@
 #include <switch.h>
+#include <switch/services/btmu.h>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <cmath>
@@ -32,9 +33,23 @@ int main(){
  SDL_RenderSetLogicalSize(r,1920,1080);
  padConfigureInput(1,HidNpadStyleSet_NpadStandard);PadState pad;padInitializeDefault(&pad);
  int target=0;double speed=0;bool running=true;
+ bool diagnostic=false, initialized=false, scanning=false; Uint32 started=0,last=0; unsigned reports=0; std::string status="Press A to start BLE test";
+ auto stop=[&](){if(scanning){btmuStopBleScanForGeneral();scanning=false;}if(initialized){btmuExit();initialized=false;}};
  while(running&&appletMainLoop()){
  SDL_Event e;while(SDL_PollEvent(&e))if(e.type==SDL_QUIT)running=false;
  padUpdate(&pad);auto b=padGetButtonsDown(&pad);if(b&HidNpadButton_Plus)break;
+ if(b&HidNpadButton_X){stop();diagnostic=!diagnostic;status="Press A to start BLE test";}
+ if(diagnostic){
+ if((b&HidNpadButton_A)&&!initialized){
+ Result rc=btmuInitialize();char msg[96];std::snprintf(msg,sizeof(msg),"btmuInitialize: 0x%08X",(unsigned)rc);status=msg;
+ if(R_SUCCEEDED(rc)){initialized=true;BtdrvBleAdvertisePacketParameter param{};rc=btmuGetBleScanFilterParameter(1,&param);
+ if(R_SUCCEEDED(rc)){rc=btmuStartBleScanForGeneral(param);scanning=R_SUCCEEDED(rc);started=SDL_GetTicks();last=0;reports=0;}
+ std::snprintf(msg,sizeof(msg),"BLE scan setup: 0x%08X",(unsigned)rc);status=msg;if(!scanning)stop();}
+ }
+ if(scanning&&SDL_GetTicks()-last>=1000){last=SDL_GetTicks();BtdrvBleScanResult results[10]{};u8 count=0;Result rc=btmuGetBleScanResultsForGeneral(results,10,&count);if(R_SUCCEEDED(rc))reports+=count;char msg[96];std::snprintf(msg,sizeof(msg),"Scan result: 0x%08X | reports: %u",(unsigned)rc,reports);status=msg;if(R_FAILED(rc)||last-started>=10000)stop();}
+ if(b&HidNpadButton_B){stop();status="Stopped";}
+ color({5,8,12});SDL_RenderClear(r);text(large,"BLUETOOTH DIAGNOSTICS",960,120,white,1);text(medium,status,960,450,teal,1);text(small,"A START | B STOP | X DASHBOARD | + EXIT",960,900,muted,1);SDL_RenderPresent(r);SDL_Delay(16);continue;
+ }
  if(b&HidNpadButton_Up)target=std::min(200,target+5);
  if(b&HidNpadButton_Down)target=std::max(0,target-5);
  speed+=(target-speed)*0.12;
@@ -49,9 +64,10 @@ int main(){
  text(small,"REGEN",640,735,teal);text(small,"POWER",1280,735,muted,2);rect(640,780,640,8,dark);rect(960,780,int(speed*1.6),8,white);rect(958,769,4,30,muted);
  line(65,850,1855,850,dark);
  metric("BATTERY","78%",65,875,0,teal);metric("ESTIMATED RANGE","342 km",960,875,1);metric("TRIP DISTANCE","42.8 km",1855,875,2);
- text(small,"D-PAD: SPEED     + EXIT",960,1030,muted,1);
+ text(small,"D-PAD: SPEED     X BLE TEST     + EXIT",960,1030,muted,1);
  SDL_RenderPresent(r);SDL_Delay(8);
  }
+ stop();
  }
  for(auto f:{small,medium,large,hero})if(f)TTF_CloseFont(f);
  if(r)SDL_DestroyRenderer(r);if(w)SDL_DestroyWindow(w);TTF_Quit();SDL_Quit();romfsExit();return 0;
