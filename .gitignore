@@ -1,0 +1,11 @@
+build/
+dist/
+*.nro
+*.elf
+*.nacp
+*.map
+*.log
+icon.jpg
+.env
+*.pem
+*.key
