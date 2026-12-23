@@ -41,13 +41,13 @@ include $(DEVKITPRO)/libounce/switch2_rules
 TARGET		:=	TeslaNX2
 APP_TITLE := TeslaNX2
 APP_AUTHOR := Alberto Antonio Mariscal Casado
-APP_VERSION := 0.0.1
+APP_VERSION := 0.0.2
 ICON := icon.jpg
 BUILD		:=	build
 SOURCES		:= src
 DATA		:=	data
 INCLUDES	:= vendor
-ROMFS :=
+ROMFS := romfs
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -65,7 +65,7 @@ ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libounce/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
 PC = PKG_CONFIG_LIBDIR=$(DEVKITPRO)/portlibs/switch/lib/pkgconfig PKG_CONFIG_PATH= pkg-config
-LIBS := -Wl,--start-group $(shell $(PC) --static --libs sdl2) -lnx -Wl,--end-group
+LIBS := -Wl,--start-group $(shell $(PC) --static --libs SDL2_ttf sdl2) -lnx -Wl,--end-group
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
